@@ -635,6 +635,9 @@
         #memView { display: none; flex-direction: column; gap: 12px; }
         body.tab-mem #memView { display: flex; }
         body.tab-mem .container > :not(header):not(.tabbar):not(#memView) { display: none !important; }
+        .mem-days { text-align: center; margin: 2px 0 12px; color: var(--text-sub); font-size: 0.8rem; letter-spacing: 0.04em; }
+        .mem-days b { display: block; color: var(--text); font-size: 1.9rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.2; }
+        .mem-days b small { font-size: 0.95rem; font-weight: 500; margin-left: 2px; }
         .mem-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 18px 14px; }
         .mem-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
         .mem-nav { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--card-border); background: transparent; color: var(--text-main); font-size: 1.2rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
@@ -839,6 +842,7 @@
             <button type="button" data-tab="trip" onclick="setTab('trip')">🧳 旅のしおり</button>
         </div>
         <div id="memView">
+            <div class="mem-days" id="memDays"></div>
             <div class="mem-card">
                 <div class="mem-head">
                     <button type="button" class="mem-nav" onclick="memMonth(-1)" aria-label="前の月">‹</button>
@@ -1849,7 +1853,15 @@
             memYM = [d.getFullYear(), d.getMonth()];
             renderCal();
         };
+        // 2026.5.10 を1日目として、今日が何日目か
+        function paintDays() {
+            const [y, m, d] = dayKey(now()).split('-').map(Number);
+            const n = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(2026, 4, 10)) / 86400000) + 1;
+            $('memDays').innerHTML = n >= 1 ? `2026.5.10 から<b>${n}<small>日目</small>${n % 100 === 0 ? ' 🎉' : ''}</b>` : '';
+        }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) paintDays(); });
         async function renderCal() {
+            paintDays();
             if (!memYM) { const n = now(); memYM = [n.getFullYear(), n.getMonth()]; }
             const [y, m] = memYM;
             $('memTitle').textContent = `${y}年${m + 1}月`;
