@@ -638,6 +638,12 @@
         .mem-days { text-align: center; margin: 2px 0 12px; color: var(--text-sub); font-size: 0.8rem; letter-spacing: 0.04em; }
         .mem-days b { display: block; color: var(--text); font-size: 1.9rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.2; }
         .mem-days b small { font-size: 0.95rem; font-weight: 500; margin-left: 2px; }
+        .mem-days .next { display: block; margin-top: 4px; font-size: 0.72rem; }
+        .mem-days .hit { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px; background: var(--accent-blue); color: #fff; font-size: 0.8rem; font-weight: 600; }
+        .mem-cell em { position: absolute; top: 1px; right: 2px; font-style: normal; font-size: 0.62rem; line-height: 1; }
+        .mem-dayn { margin: 2px 0 10px; font-size: 0.85rem; color: var(--text-sub); }
+        .mem-dayn b { color: var(--text); font-size: 1.15rem; }
+        .mem-dayn .hit { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 999px; background: var(--accent-blue); color: #fff; font-size: 0.78rem; font-weight: 600; }
         .mem-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 18px 14px; }
         .mem-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
         .mem-nav { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--card-border); background: transparent; color: var(--text-main); font-size: 1.2rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
@@ -1853,11 +1859,34 @@
             memYM = [d.getFullYear(), d.getMonth()];
             renderCal();
         };
-        // 2026.5.10 を1日目として、今日が何日目か
+        // 2026.5.10 を1日目として、何日目か・記念日か
+        const dayNum = (key) => { const [y, m, d] = key.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(2026, 4, 10)) / 86400000) + 1; };
+        function dayMarks(key) {
+            const n = dayNum(key), [y, m, d] = key.split('-').map(Number), out = [];
+            if (n < 1) return out;
+            if (n === 1) out.push('はじまりの日');
+            if (d === 10 && n > 1) {
+                const mo = (y - 2026) * 12 + (m - 5);
+                out.push(mo % 12 === 0 ? `${mo / 12}年記念日` : mo === 6 ? '半年記念日' : mo % 12 === 6 ? `${Math.floor(mo / 12)}年半記念日` : `${mo}ヶ月記念日`);
+            }
+            if (n % 100 === 0) out.push(`${n}日記念日`);
+            return out;
+        }
+        function nextMark(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            for (let i = 1; i <= 400; i++) {
+                const k = dayKey(new Date(y, m - 1, d + i)), mk = dayMarks(k);
+                if (mk.length) return { k, mk, i };
+            }
+            return null;
+        }
         function paintDays() {
-            const [y, m, d] = dayKey(now()).split('-').map(Number);
-            const n = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(2026, 4, 10)) / 86400000) + 1;
-            $('memDays').innerHTML = n >= 1 ? `2026.5.10 から<b>${n}<small>日目</small>${n % 100 === 0 ? ' 🎉' : ''}</b>` : '';
+            const key = dayKey(now()), n = dayNum(key);
+            if (n < 1) { $('memDays').innerHTML = ''; return; }
+            const mk = dayMarks(key), nx = nextMark(key);
+            $('memDays').innerHTML = `2026.5.10 から<b>${n}<small>日目</small></b>`
+                + (mk.length ? `<span class="hit">🎉 今日は${mk.join('・')}！</span>` : '')
+                + (nx ? `<span class="next">次は ${+nx.k.slice(5, 7)}/${+nx.k.slice(8)} の${nx.mk[0]}（あと${nx.i}日）</span>` : '');
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) paintDays(); });
         async function renderCal() {
@@ -1871,7 +1900,7 @@
             for (let i = 0; i < first; i++) h += '<div class="mem-cell empty"></div>';
             for (let d = 1; d <= days; d++) {
                 const key = `${y}-${pad2(m + 1)}-${pad2(d)}`, n = list.filter((x) => x.date === key).reduce((a, x) => a + memCount(x), 0);
-                h += `<button type="button" class="mem-cell${key === today ? ' today' : ''}${n ? ' has' : ''}" data-key="${key}" onclick="memDay('${key}')"><span>${d}</span>${n > 1 ? `<i>${n}</i>` : ''}</button>`;
+                h += `<button type="button" class="mem-cell${key === today ? ' today' : ''}${n ? ' has' : ''}" data-key="${key}" onclick="memDay('${key}')"><span>${d}</span>${dayMarks(key).length ? '<em>🎉</em>' : ''}${n > 1 ? `<i>${n}</i>` : ''}</button>`;
             }
             $('memGrid').innerHTML = h;
             const items = monthItems();
@@ -1898,6 +1927,7 @@
             extraLayer().innerHTML = `<button class="book-close" onclick="memClose()" aria-label="閉じる">×</button>
                 <div class="book-page" style="min-height:auto">
                 <div class="book-no">${dayLabel(key)}</div>
+                ${dayNum(key) >= 1 ? `<div class="mem-dayn"><b>${dayNum(key)}</b> 日目${dayMarks(key).map((t) => `<span class="hit">🎉 ${t}</span>`).join('')}</div>` : ''}
                 <div class="book-h">この日の思い出</div>
                 ${rows.join('') || '<div class="book-q">まだ登録はありません。</div>'}
                 <div class="book-no" style="margin-top:16px">ADD // 写真とひとことを登録</div>
