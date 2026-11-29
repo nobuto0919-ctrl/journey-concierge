@@ -665,6 +665,22 @@
         .wish.done span { opacity: 0.7; }
         .wish .book-del { margin: 0; white-space: nowrap; }
         .save-row .book-pdf { margin-top: 8px; }
+        .dq-card { display: block; width: 100%; text-align: left; margin: 2px 0 12px; background: rgba(127, 127, 127, 0.08); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px 14px; color: var(--text); cursor: pointer; font-family: inherit; }
+        .dq-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.72rem; color: var(--text-sub); letter-spacing: 0.04em; }
+        .dq-q { display: block; font-size: 1.02rem; font-weight: 600; line-height: 1.6; margin: 6px 0 4px; }
+        .dq-q.sm { font-size: 0.9rem; font-weight: 500; }
+        .dq-st { display: block; font-size: 0.75rem; color: var(--accent-blue); }
+        .dq-ans { background: #fff; border: 1px solid #e6dcc6; border-radius: 12px; padding: 10px 12px; margin: 10px 0 6px; font-size: 0.92rem; line-height: 1.7; white-space: pre-wrap; color: #2b2620; }
+        .dq-who { font-size: 0.72rem; color: #8a7c66; margin-bottom: 2px; }
+        .dq-hide { font-size: 0.82rem; color: #6b5f4d; background: rgba(0, 0, 0, 0.04); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+        .dq-me { display: flex; gap: 8px; }
+        .dq-me .book-pdf { flex: 1; }
+        .dq-day { border: 1px solid #e6dcc6; border-radius: 12px; padding: 10px 12px; margin-top: 12px; cursor: pointer; }
+        .dq-day .dq-top { color: #8a7c66; }
+        .dq-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px dashed rgba(0, 0, 0, 0.12); padding: 9px 2px; font-family: inherit; font-size: 0.85rem; color: #2b2620; cursor: pointer; line-height: 1.5; }
+        .mem-cell .dq-mk { position: absolute; left: 3px; bottom: 2px; font-size: 0.55rem; line-height: 1; font-weight: normal; }
+        .mem-cell .dq-mk.half { opacity: 0.4; }
+        .dq-row small { display: block; font-size: 0.7rem; color: #8a7c66; }
         .wish span { cursor: pointer; }
         .wish-fold { flex: 0 0 auto; background: none; border: 0; color: inherit; opacity: 0.45; cursor: pointer; font-size: 0.75rem; padding: 4px; }
         .wish-tasks { margin: 0 0 6px 34px; padding: 2px 0 8px; border-left: 2px solid rgba(0, 0, 0, 0.08); padding-left: 10px; }
@@ -886,6 +902,7 @@
                     <button type="button" class="mem-nav" onclick="memMonth(1)" aria-label="次の月">›</button>
                     <button type="button" class="mem-book-btn" onclick="memBook()">📖 思い出を見る</button>
                 </div>
+                <button type="button" class="dq-card" id="dqCard" hidden onclick="dqOpen('')"></button>
                 <div class="mem-week"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
                 <div class="mem-grid" id="memGrid"></div>
                 <div class="mem-hint" id="memHint">日付をタップすると、写真とひとことを登録できます。</div>
@@ -2167,6 +2184,117 @@
             save(); paintWishN(); wishOpen();
         };
         paintWishN();
+        // ---------- デイリーミッション（毎日1問、2人で答える） ----------
+        // state.daily = { 'YYYY-MM-DD': { a: { t, at }, b: { t, at } } }
+        // 2026-11-29 が No.1（daily-q.json の順）。相手の答えは、自分が答えると見られる
+        const DQ_START = Date.UTC(2026, 10, 29);
+        let dqList = null, dqDate = null, dqFrom = null, dqEdit = false;
+        const dqLoad = () => (dqList ? Promise.resolve(dqList) : fetch('daily-q.json').then((r) => r.json()).then((j) => (dqList = j)).catch(() => null));
+        const dqIdx = (key) => { const [y, m, d] = key.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - DQ_START) / 86400000); };
+        const dqQ = (key) => {
+            const i = dqIdx(key);
+            if (i < 0 || !dqList || key > dayKey(now())) return null;
+            return { no: (i % dqList.length) + 1, q: dqList[i % dqList.length] };
+        };
+        const dqAll = () => state.daily || {};
+        const DQ_ME = `${STATE_KEY}:me`;
+        const dqMe = () => { const v = localStorage.getItem(DQ_ME); return v === 'a' || v === 'b' ? v : null; };
+        const dqOther = (k) => (k === 'a' ? 'b' : 'a');
+        const prevKey = (k) => { const [y, m, d] = k.split('-').map(Number); return dayKey(new Date(y, m - 1, d - 1)); };
+        const dqBoth = (k) => { const v = dqAll()[k]; return !!(v && v.a && v.b); };
+        function dqStreak() {
+            let k = dayKey(now()), n = 0;
+            if (!dqBoth(k)) k = prevKey(k);
+            while (dqIdx(k) >= 0 && dqBoth(k)) { n++; k = prevKey(k); }
+            return n;
+        }
+        async function paintDQ() {
+            const el = $('dqCard');
+            await dqLoad();
+            const key = dayKey(now()), q = dqQ(key);
+            if (!q) { el.hidden = true; return; }
+            el.hidden = false;
+            const v = dqAll()[key] || {}, me = dqMe(), st = dqStreak();
+            el.classList.toggle('done', !!(v.a && v.b));
+            let s;
+            if (!me) s = 'タップして答える';
+            else if (!v[me]) s = v[dqOther(me)] ? `${escH(who(dqOther(me)))}はもう答えたよ。答えると見られます` : 'まだ答えていません。タップして答える';
+            else if (!v[dqOther(me)]) s = `✅ 答えました。${escH(who(dqOther(me)))}の回答を待っています`;
+            else s = '✅ 2人とも答えました！タップして見る';
+            el.innerHTML = `<span class="dq-top"><span>🎯 今日のデイリーミッション</span><span>No.${q.no}${st ? `　🔥${st}日連続` : ''}</span></span>
+                <span class="dq-q">${escH(q.q)}</span><span class="dq-st">${s}</span>`;
+        }
+        // カレンダーの日付：2人とも答えた日は 💬、1人だけの日はうすい 💬
+        function dqMark(key) {
+            const v = dqAll()[key];
+            if (!v || !(v.a || v.b)) return '';
+            return `<b class="dq-mk${v.a && v.b ? '' : ' half'}">💬</b>`;
+        }
+        function dqDayBlock(key) {
+            const q = dqQ(key);
+            if (!q) return '';
+            const v = dqAll()[key] || {}, n = (v.a ? 1 : 0) + (v.b ? 1 : 0);
+            return `<div class="dq-day" onclick="dqOpen('${key}','${key}')"><div class="dq-top"><span>🎯 この日の質問 No.${q.no}</span><span>${n === 2 ? '✅ 2人とも回答' : n ? '1人が回答' : '未回答'}</span></div><div class="dq-q sm">${escH(q.q)}</div></div>`;
+        }
+        window.dqOpen = async (key, from) => {
+            await dqLoad();
+            if (key !== undefined) { if (key !== dqDate) dqEdit = false; dqDate = key || dayKey(now()); dqFrom = from || null; }
+            if (!dqDate) dqDate = dayKey(now());
+            const q = dqQ(dqDate), me = dqMe(), today = dayKey(now());
+            if (!q) return;
+            const v = dqAll()[dqDate] || {};
+            const ans = (k) => `<div class="dq-ans"><div class="dq-who">${escH(who(k))}</div>${escH(v[k].t)}</div>`;
+            let body;
+            if (!me) {
+                body = `<div class="book-q">このスマホは誰のスマホ？（最初の1回だけ）</div>
+                    <div class="dq-me"><button type="button" class="book-pdf" onclick="dqSetMe('a')">${escH(who('a'))}</button><button type="button" class="book-pdf" onclick="dqSetMe('b')">${escH(who('b'))}</button></div>`;
+            } else {
+                const o = dqOther(me);
+                body = (v[me] && !dqEdit
+                    ? `${ans(me)}<div style="text-align:right"><button type="button" class="book-del" onclick="dqEditOn()">答えを直す</button></div>`
+                    : `<textarea id="dqIn" class="book-input" maxlength="400" placeholder="${escH(who(me))}の答え">${v[me] ? escH(v[me].t) : ''}</textarea>
+                        <button type="button" class="book-pdf" id="dqSave" onclick="dqSave()">${v[me] ? '直した答えを保存' : '答える'}</button>`)
+                    + (v[o]
+                        ? (v[me] ? ans(o) : `<div class="dq-hide">🔒 ${escH(who(o))}はもう答えています。自分が答えると見られます。</div>`)
+                        : `<div class="dq-hide">${escH(who(o))}はまだ答えていません。</div>`);
+            }
+            let log = '';
+            if (dqDate === today && !dqFrom) {
+                const rows = [];
+                for (let k = prevKey(today); dqIdx(k) >= 0; k = prevKey(k)) {
+                    const p = dqQ(k), w = dqAll()[k] || {};
+                    rows.push(`<button type="button" class="dq-row" onclick="dqOpen('${k}')"><small>${md(k)}　No.${p.no}　${w.a && w.b ? '✅ 2人とも回答' : w.a || w.b ? '1人が回答' : '未回答'}</small>${escH(p.q)}</button>`);
+                }
+                if (rows.length) log = `<div class="book-no" style="margin-top:20px">LOG // これまでの質問</div>${rows.join('')}`;
+            }
+            extraLayer().innerHTML = `<button class="book-close" onclick="dqClose()" aria-label="閉じる">×</button>
+                <div class="book-page dq-sheet" style="min-height:auto">
+                <div class="book-no">DAILY MISSION // No.${q.no}${dqDate === today ? '　今日の質問' : `　${md(dqDate)}の質問`}</div>
+                <div class="book-h">${escH(q.q)}</div>
+                ${body}
+                ${me ? `<div style="text-align:right;margin-top:10px"><button type="button" class="book-del" onclick="dqSetMe('')">このスマホは ${escH(who(me))}（変える）</button></div>` : ''}
+                ${dqDate !== today ? `<button type="button" class="book-pdf" style="margin-top:14px" onclick="${dqFrom ? `memDay('${dqFrom}')` : "dqOpen('')"}">← ${dqFrom ? `${md(dqFrom)} の思い出に戻る` : '今日の質問に戻る'}</button>` : ''}
+                ${log}
+                </div>`;
+        };
+        window.dqClose = () => { dqDate = null; dqFrom = null; dqEdit = false; extraClose(); paintDQ(); renderCal(); };
+        window.dqSetMe = (k) => {
+            if (k) localStorage.setItem(DQ_ME, k); else localStorage.removeItem(DQ_ME);
+            paintDQ(); dqOpen();
+        };
+        window.dqEditOn = () => { dqEdit = true; dqOpen(); setTimeout(() => $('dqIn') && $('dqIn').focus(), 50); };
+        window.dqSave = () => {
+            const me = dqMe(), t = $('dqIn').value.trim().slice(0, 400);
+            if (!me) return;
+            if (!t) { $('dqIn').focus(); return; }
+            const cur = dqAll()[dqDate] || {}, first = !cur[me];
+            state.daily = { ...dqAll(), [dqDate]: { ...cur, [me]: { t, at: new Date().toISOString() } } };
+            dqEdit = false;
+            if (first) shareNote(dqDate === dayKey(now()) ? '今日の質問に答えました' : `${md(dqDate)}の質問に答えました`);
+            save(); paintDQ(); dqOpen();
+        };
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) paintDQ(); });
+        paintDQ();
 
         const markIcon = (t) => (t.includes('誕生日') ? '🎂' : '🎉');
         function nextMark(key) {
@@ -2197,7 +2325,7 @@
             for (let i = 0; i < first; i++) h += '<div class="mem-cell empty"></div>';
             for (let d = 1; d <= days; d++) {
                 const key = `${y}-${pad2(m + 1)}-${pad2(d)}`, n = list.filter((x) => x.date === key).reduce((a, x) => a + memCount(x), 0);
-                h += `<button type="button" class="mem-cell${key === today ? ' today' : ''}${n ? ' has' : ''}" data-key="${key}" onclick="memDay('${key}')"><span>${d}</span>${dayMarks(key).length ? `<em>${dayMarks(key).map(markIcon).filter((v, i, a) => a.indexOf(v) === i).join('')}</em>` : ''}${n > 1 ? `<i>${n}</i>` : ''}</button>`;
+                h += `<button type="button" class="mem-cell${key === today ? ' today' : ''}${n ? ' has' : ''}" data-key="${key}" onclick="memDay('${key}')"><span>${d}</span>${dayMarks(key).length ? `<em>${dayMarks(key).map(markIcon).filter((v, i, a) => a.indexOf(v) === i).join('')}</em>` : ''}${n > 1 ? `<i>${n}</i>` : ''}${dqMark(key)}</button>`;
             }
             $('memGrid').innerHTML = h;
             const items = monthItems();
@@ -2213,6 +2341,7 @@
         window.memDay = async (key) => {
             memDate = key;
             memNew = [];
+            await dqLoad();
             const list = memList().filter((x) => x.date === key).sort((a, b) => a.id - b.id);
             const rows = [];
             for (const x of list) {
@@ -2227,6 +2356,7 @@
                 ${dayNum(key) >= 1 ? `<div class="mem-dayn"><b>${dayNum(key)}</b> 日目${dayMarks(key).map((t) => `<span class="hit">${markIcon(t)} ${t}</span>`).join('')}</div>` : ''}
                 <div class="book-h">この日の思い出</div>
                 ${rows.join('') || '<div class="book-q">まだ登録はありません。</div>'}
+                ${dqDayBlock(key)}
                 <button type="button" class="book-pdf" style="margin-top:12px" onclick="wishOpen('${key}')">📝 やりたいことリストからチェック</button>
                 <div class="book-no" style="margin-top:16px">ADD // 写真とひとことを登録</div>
                 <div class="mem-picks" id="memPicks"></div>
@@ -2421,6 +2551,8 @@
                     if (kinds.has('answers') && !bookOpen && !layerOpen) { location.reload(); return; }
                     renderCal();
                     paintWishN();
+                    paintDQ();
+                    if (layerOpen && $('extraLayer').querySelector('.dq-sheet') && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) dqOpen();
                     if (layerOpen && $('extraLayer').querySelector('.wish-sheet') && !(document.activeElement && document.activeElement.tagName === 'INPUT')) wishOpen();
                     for (let n = 1; n <= TOTAL_STEPS; n++) showPhoto(n);
                     if (bookOpen) openBook(bookAt, true);
