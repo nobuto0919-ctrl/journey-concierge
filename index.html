@@ -665,6 +665,15 @@
         .wish.done span { opacity: 0.7; }
         .wish .book-del { margin: 0; white-space: nowrap; }
         .save-row .book-pdf { margin-top: 8px; }
+        .wish span { cursor: pointer; }
+        .wish-fold { flex: 0 0 auto; background: none; border: 0; color: inherit; opacity: 0.45; cursor: pointer; font-size: 0.75rem; padding: 4px; }
+        .wish-tasks { margin: 0 0 6px 34px; padding: 2px 0 8px; border-left: 2px solid rgba(0, 0, 0, 0.08); padding-left: 10px; }
+        .wish.task { padding: 6px 0; font-size: 0.85rem; border-bottom-style: dotted; }
+        .wish-chk.sm { flex: 0 0 20px; height: 20px; font-size: 0.7rem; }
+        .wish-add.sm { margin-top: 6px; }
+        .wish-add.sm .book-input { font-size: 0.85rem; padding: 6px 10px; }
+        .wish-add.sm .book-pdf { padding: 0 12px; }
+        .wish-ops { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: flex-end; margin-top: 8px; }
         .mem-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 18px 14px; }
         .mem-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
         .mem-nav { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--card-border); background: transparent; color: var(--text-main); font-size: 1.2rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
@@ -1998,7 +2007,7 @@
             const lines = ['ふたりの思い出', `（${dayKey(now())} に保存）`, ''];
             for (const x of memSorted()) {
                 const mk = dayMarks(x.date), n = dayNum(x.date);
-                lines.push(`■ ${x.date}${n >= 1 ? `（${n}日目${mk.length ? '・' + mk.join('・') : ''}）` : ''}${memCount(x) ? `　写真${memCount(x)}枚` : ''}`);
+                lines.push(`■ ${x.date}${n >= 1 ? `（${n}日目${mk.length ? '・' + mk.join('・') : ''}）` : ''}${x.photos !== 0 ? `　写真${memCount(x)}枚` : ''}`);
                 if (x.memo) lines.push(x.memo);
                 lines.push('');
             }
@@ -2059,44 +2068,103 @@
         };
 
         // ---------- 2人のやりたいことリスト ----------
+        // state.wishes = [{ id, text, done, doneDate, tasks: [{ id, text, done, doneDate }] }]
+        // チェックを入れると、その日の思い出（memories）に「✅ …」が入る（x.wish でつなぐ。外すと消える）
         const wishList = () => state.wishes || [];
+        let wishDate = null;              // 日付から開いたときの、その日付
+        const wishOpenIds = new Set();    // やることを開いているやりたいこと
+        const newId = (arr) => { let id = Date.now(); while (arr.some((v) => v.id === id)) id++; return id; };
+        const md = (k) => `${+k.slice(5, 7)}/${+k.slice(8)}`;
         function paintWishN() { const n = wishList().filter((w) => !w.done).length; $('wishN').textContent = n ? `（${n}）` : ''; }
-        window.wishOpen = () => {
+        function wishMemAdd(key, date, text) {
+            if (memList().some((x) => x.wish === key)) return;
+            state.memories = [...memList(), { id: newId(memList()), date, memo: `✅ ${text}`, photos: 0, at: new Date().toISOString(), wish: key }];
+        }
+        function wishMemDel(key) { state.memories = memList().filter((x) => !(x.wish === key && !(x.photos > 0))); }
+        const wishSet = (id, f) => { state.wishes = wishList().map((w) => (w.id === id ? f({ ...w, tasks: [...(w.tasks || [])] }) : w)); };
+        function wishRow(w) {
+            const ts = w.tasks || [], nd = ts.filter((t) => t.done).length, open = wishOpenIds.has(w.id);
+            return `<div class="wish${w.done ? ' done' : ''}">
+                <button type="button" class="wish-chk${w.done ? ' on' : ''}" onclick="wishToggle(${w.id})" aria-label="${w.done ? 'やっていないに戻す' : 'やった'}">${w.done ? '✓' : ''}</button>
+                <span onclick="wishFold(${w.id})">${escH(w.text)}${ts.length ? `<small>やること ${nd}/${ts.length}</small>` : ''}${w.done && w.doneDate ? `<small>${md(w.doneDate)} にやった</small>` : ''}</span>
+                <button type="button" class="wish-fold" onclick="wishFold(${w.id})" aria-label="やることを開く">${open ? '▲' : '▼'}</button></div>
+                ${open ? `<div class="wish-tasks">
+                    ${ts.map((t) => `<div class="wish task${t.done ? ' done' : ''}"><button type="button" class="wish-chk sm${t.done ? ' on' : ''}" onclick="taskToggle(${w.id},${t.id})" aria-label="やった">${t.done ? '✓' : ''}</button><span>${escH(t.text)}${t.done && t.doneDate ? `<small>${md(t.doneDate)} にやった</small>` : ''}</span><button type="button" class="book-del" onclick="taskDel(${w.id},${t.id})">×</button></div>`).join('')}
+                    <div class="wish-add sm"><input id="taskIn${w.id}" class="book-input" maxlength="60" placeholder="やることを追加（例：予約する）" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing)taskAdd(${w.id})"><button type="button" class="book-pdf" onclick="taskAdd(${w.id})">＋</button></div>
+                    <div class="wish-ops">${w.done && w.doneDate ? `<button type="button" class="book-del" onclick="memDay('${w.doneDate}')">📷 ${md(w.doneDate)} に写真を足す</button>` : ''}<button type="button" class="book-del" onclick="wishDel(${w.id})">このやりたいことを消す</button></div>
+                </div>` : ''}`;
+        }
+        window.wishOpen = (date) => {
+            if (date !== undefined) wishDate = date || null;
             const todo = wishList().filter((w) => !w.done), done = wishList().filter((w) => w.done).sort((a, b) => ((b.doneDate || '') > (a.doneDate || '') ? 1 : -1));
-            extraLayer().innerHTML = `<button class="book-close" onclick="wishClose()" aria-label="閉じる">×</button>
+            extraLayer().innerHTML = `<button class="book-close" onclick="${wishDate ? 'wishBack()' : 'wishClose()'}" aria-label="閉じる">×</button>
                 <div class="book-page wish-sheet" style="min-height:auto">
-                <div class="book-no">WISH // やりたいこと</div>
-                <div class="book-h">2人のやりたいこと</div>
-                <div class="book-q" style="font-size:0.8rem">行きたい場所、食べたいもの、してみたいこと。どちらが書いても2人のリストになります。やったら ○ を押してね。</div>
+                ${wishDate ? `<div class="book-no">${dayLabel(wishDate)}</div>
+                    <div class="book-h">この日にやったこと</div>
+                    <div class="book-q" style="font-size:0.8rem">やったものにチェックを入れると、${md(wishDate)} の思い出に入ります。▼ を押すと、中の「やること」もチェックできます。</div>`
+                : `<div class="book-no">WISH // やりたいこと</div>
+                    <div class="book-h">2人のやりたいこと</div>
+                    <div class="book-q" style="font-size:0.8rem">行きたい場所、食べたいもの、してみたいこと。▼ を押すと、その中に「やること」のリストを作れます。チェックを入れると、今日の思い出に入ります（別の日にやったときは、カレンダーの日付から開いてチェック）。</div>`}
                 <div class="wish-add"><input id="wishIn" class="book-input" maxlength="60" placeholder="例：海の見えるカフェに行く" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing)wishAdd()"><button type="button" class="book-pdf" onclick="wishAdd()">＋ 追加</button></div>
-                <div style="margin-top:8px">${todo.map((w) => `<div class="wish"><button type="button" class="wish-chk" onclick="wishDone(${w.id})" aria-label="やった"></button><span>${escH(w.text)}</span><button type="button" class="book-del" onclick="wishDel(${w.id})">消す</button></div>`).join('') || '<div class="book-q" style="font-size:0.8rem">まだありません。最初の1つを書いてみよう。</div>'}</div>
-                ${done.length ? `<div class="book-no" style="margin-top:18px">DONE // やったこと（${done.length}）</div>
-                    ${done.map((w) => `<div class="wish done"><button type="button" class="wish-chk on" onclick="wishUndo(${w.id})" aria-label="やっていないに戻す">✓</button><span>${escH(w.text)}<small>${w.doneDate ? `${+w.doneDate.slice(5, 7)}/${+w.doneDate.slice(8)} にやった` : ''}</small></span><button type="button" class="book-del" onclick="wishMem(${w.id})">📷 思い出に</button></div>`).join('')}` : ''}
+                <div style="margin-top:8px">${todo.map(wishRow).join('') || '<div class="book-q" style="font-size:0.8rem">まだありません。最初の1つを書いてみよう。</div>'}</div>
+                ${done.length ? `<div class="book-no" style="margin-top:18px">DONE // やったこと（${done.length}）</div>${done.map(wishRow).join('')}` : ''}
+                ${wishDate ? `<button type="button" class="book-pdf" style="margin-top:16px" onclick="wishBack()">← ${md(wishDate)} の思い出に戻る</button>` : ''}
                 </div>`;
         };
-        window.wishClose = () => { extraClose(); paintWishN(); };
+        window.wishClose = () => { wishDate = null; extraClose(); paintWishN(); renderCal(); };
+        window.wishBack = () => { const d = wishDate; wishDate = null; paintWishN(); memDay(d); };
+        window.wishFold = (id) => { if (wishOpenIds.has(id)) wishOpenIds.delete(id); else wishOpenIds.add(id); wishOpen(); };
         window.wishAdd = () => {
             const t = $('wishIn').value.trim().slice(0, 60);
             if (!t) { $('wishIn').focus(); return; }
-            let id = Date.now();
-            while (wishList().some((w) => w.id === id)) id++;
-            state.wishes = [...wishList(), { id, text: t, done: false, at: new Date().toISOString() }];
+            state.wishes = [...wishList(), { id: newId(wishList()), text: t, done: false, tasks: [], at: new Date().toISOString() }];
             shareNote('やりたいことを追加しました');
             save(); paintWishN(); wishOpen();
             setTimeout(() => $('wishIn') && $('wishIn').focus(), 50);
         };
-        const wishSet = (id, f) => { state.wishes = wishList().map((w) => (w.id === id ? f({ ...w }) : w)); save(); paintWishN(); };
-        window.wishDone = (id) => {
-            wishSet(id, (w) => ({ ...w, done: true, doneDate: dayKey(now()) }));
-            if (confirm('やったね！🎉\nこの日の思い出に、写真やひとことを残しますか？')) wishMem(id); else wishOpen();
-        };
-        window.wishUndo = (id) => { wishSet(id, (w) => { delete w.doneDate; return { ...w, done: false }; }); wishOpen(); };
-        window.wishDel = (id) => { if (!confirm('このやりたいことを消しますか？')) return; state.wishes = wishList().filter((w) => w.id !== id); save(); paintWishN(); wishOpen(); };
-        window.wishMem = async (id) => {
+        window.wishToggle = (id) => {
             const w = wishList().find((v) => v.id === id);
             if (!w) return;
-            await memDay(w.doneDate || dayKey(now()));
-            if ($('extraMemo')) $('extraMemo').value = `✅ ${w.text}`;
+            if (!w.done) {
+                const d = wishDate || dayKey(now());
+                wishSet(id, (v) => ({ ...v, done: true, doneDate: d }));
+                wishMemAdd(String(id), d, w.text);
+            } else {
+                wishSet(id, (v) => { const o = { ...v, done: false }; delete o.doneDate; return o; });
+                wishMemDel(String(id));
+            }
+            save(); paintWishN(); renderCal(); wishOpen();
+        };
+        window.taskAdd = (wid) => {
+            const el = $(`taskIn${wid}`), t = el.value.trim().slice(0, 60);
+            if (!t) { el.focus(); return; }
+            wishSet(wid, (w) => ({ ...w, tasks: [...w.tasks, { id: newId(w.tasks), text: t, done: false }] }));
+            save(); wishOpen();
+            setTimeout(() => $(`taskIn${wid}`) && $(`taskIn${wid}`).focus(), 50);
+        };
+        window.taskToggle = (wid, tid) => {
+            const w = wishList().find((v) => v.id === wid), t = w && (w.tasks || []).find((v) => v.id === tid);
+            if (!t) return;
+            const key = `${wid}:${tid}`;
+            if (!t.done) {
+                const d = wishDate || dayKey(now());
+                wishSet(wid, (v) => ({ ...v, tasks: v.tasks.map((x) => (x.id === tid ? { ...x, done: true, doneDate: d } : x)) }));
+                wishMemAdd(key, d, `${w.text}：${t.text}`);
+            } else {
+                wishSet(wid, (v) => ({ ...v, tasks: v.tasks.map((x) => { if (x.id !== tid) return x; const o = { ...x, done: false }; delete o.doneDate; return o; }) }));
+                wishMemDel(key);
+            }
+            save(); renderCal(); wishOpen();
+        };
+        window.taskDel = (wid, tid) => {
+            wishSet(wid, (v) => ({ ...v, tasks: v.tasks.filter((x) => x.id !== tid) }));
+            save(); wishOpen();
+        };
+        window.wishDel = (id) => {
+            if (!confirm('このやりたいことを消しますか？（思い出に入ったものは残ります）')) return;
+            state.wishes = wishList().filter((w) => w.id !== id);
+            wishOpenIds.delete(id);
+            save(); paintWishN(); wishOpen();
         };
         paintWishN();
 
@@ -2159,6 +2227,7 @@
                 ${dayNum(key) >= 1 ? `<div class="mem-dayn"><b>${dayNum(key)}</b> 日目${dayMarks(key).map((t) => `<span class="hit">${markIcon(t)} ${t}</span>`).join('')}</div>` : ''}
                 <div class="book-h">この日の思い出</div>
                 ${rows.join('') || '<div class="book-q">まだ登録はありません。</div>'}
+                <button type="button" class="book-pdf" style="margin-top:12px" onclick="wishOpen('${key}')">📝 やりたいことリストからチェック</button>
                 <div class="book-no" style="margin-top:16px">ADD // 写真とひとことを登録</div>
                 <div class="mem-picks" id="memPicks"></div>
                 <label class="polaroid none add" id="memPick" style="margin-top:10px">📷<span id="memPickText">📷 タップして写真を選ぶ（何枚でもOK）</span><input type="file" accept="image/*" multiple onchange="memPhoto(this)"></label>
@@ -2210,8 +2279,17 @@
             if (!confirm('この思い出を消しますか？')) return;
             const x = memList().find((v) => v.id === id);
             state.memories = memList().filter((v) => v.id !== id);
+            if (x && x.wish) { // やりたいことから入ったものを消したら、チェックも外す
+                const [wid, tid] = x.wish.split(':').map(Number);
+                state.wishes = (state.wishes || []).map((w) => {
+                    if (w.id !== wid) return w;
+                    if (!tid) { const o = { ...w, done: false }; delete o.doneDate; return o; }
+                    return { ...w, tasks: (w.tasks || []).map((t) => { if (t.id !== tid) return t; const o = { ...t, done: false }; delete o.doneDate; return o; }) };
+                });
+                paintWishN();
+            }
             save();
-            if (x) memKeys(x).forEach((k) => photoDel(k));
+            if (x && x.photos !== 0) memKeys(x).forEach((k) => photoDel(k));
             memDay(memDate);
         };
         // 月の思い出本
