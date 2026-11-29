@@ -144,6 +144,7 @@ export function createShare(h) {
                 const at = new Date().toISOString(); store("at", at);
                 setStatus({ state: "on", at, error: null });
                 await flushNotes();
+                await sendAns();
             } catch (e) {
                 setStatus({ state: "error", error: String(e && e.message || e) });
             }
@@ -293,6 +294,14 @@ export function createShare(h) {
         } catch (e) { store("notes", [...fresh, ...load("notes", [])].slice(-5)); }
     }
 
+    // デイリーミッション：この端末が今日答えたことを（日付だけ）知らせる → 夜の「まだ答えていません」通知を止める
+    function answered(date) { store("ans", date); sendAns(); }
+    async function sendAns() {
+        const d = load("ans", null);
+        if (!d || !pushReady || !code || load("ansSent", null) === d) return;
+        try { await post("/answered", { room: await pushRoom(), dev: devId(), name: load("name", ""), date: d }); store("ansSent", d); } catch (e) { /* 次に送れたときにもう一度 */ }
+    }
+
     function stop() {
         if (load("notify", false)) disableNotify();
         if (unsub) unsub();
@@ -315,7 +324,7 @@ export function createShare(h) {
     return {
         get code() { return code; },
         get status() { return status; },
-        connect, begin, stop, dirty, photo, note, enableNotify, disableNotify,
+        connect, begin, stop, dirty, photo, note, enableNotify, disableNotify, answered,
         get notifyOn() { return notifyOn(); },
         get canPush() { return canPush(); },
         get name() { return load("name", ""); },

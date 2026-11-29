@@ -2208,8 +2208,14 @@
             while (dqIdx(k) >= 0 && dqBoth(k)) { n++; k = prevKey(k); }
             return n;
         }
+        // 今日もう答えていたら、夜の「まだ答えていません」通知が来ないように知らせる（日付だけ）
+        function dqTellAnswered() {
+            const k = dayKey(now()), me = dqMe();
+            if (share && share.answered && me && (dqAll()[k] || {})[me] && !nowOverride) share.answered(k);
+        }
         async function paintDQ() {
             const el = $('dqCard');
+            dqTellAnswered();
             await dqLoad();
             const key = dayKey(now()), q = dqQ(key);
             if (!q) { el.hidden = true; return; }
@@ -2291,6 +2297,7 @@
             state.daily = { ...dqAll(), [dqDate]: { ...cur, [me]: { t, at: new Date().toISOString() } } };
             dqEdit = false;
             if (first) shareNote(dqDate === dayKey(now()) ? '今日の質問に答えました' : `${md(dqDate)}の質問に答えました`);
+            dqTellAnswered();
             save(); paintDQ(); dqOpen();
         };
         document.addEventListener('visibilitychange', () => { if (!document.hidden) paintDQ(); });
