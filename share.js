@@ -86,6 +86,7 @@ export function createShare(h) {
         Object.entries(s.done || {}).forEach(([n, d]) => { out[`d_${n}`] = JSON.stringify(d); });
         Object.entries(pv).forEach(([k, v]) => { out[`p_${k}`] = JSON.stringify({ v }); });
         if (s.names) out.s_names = JSON.stringify(s.names);
+        (s.wishes || []).forEach((x) => { out[`w_${x.id}`] = JSON.stringify(x); });
         return out;
     }
 
@@ -159,6 +160,7 @@ export function createShare(h) {
                 if (!(id in synced) && !hasLocal(kind, key)) continue;
                 if (kind === "m_") { s.memories = (s.memories || []).filter((x) => String(x.id) !== key); kinds.add("mem"); }
                 if (kind === "x_") { s.extras = (s.extras || []).filter((x) => String(x.id) !== key); kinds.add("trip"); }
+                if (kind === "w_") { s.wishes = (s.wishes || []).filter((x) => String(x.id) !== key); kinds.add("wish"); }
                 if (kind === "p_") { await h.photoDelRaw(key); delete pv[key]; kinds.add(key.startsWith("m") ? "mem" : "trip"); }
                 delete synced[id];
                 continue;
@@ -172,6 +174,7 @@ export function createShare(h) {
             if (kind === "x_") { s.extras = [...(s.extras || []).filter((x) => String(x.id) !== key), obj].sort((a, b) => a.id - b.id); kinds.add("trip"); }
             if (kind === "d_") { s.done = { ...(s.done || {}), [key]: obj }; kinds.add("answers"); }
             if (id === "s_names") { s.names = obj; kinds.add("mem"); }
+            if (kind === "w_") { s.wishes = [...(s.wishes || []).filter((x) => String(x.id) !== key), obj].sort((a, b) => a.id - b.id); kinds.add("wish"); }
             if (kind === "p_") {
                 if (pv[key] !== obj.v) {
                     const snap = await fb.F.getDoc(photoDoc(key));
@@ -191,6 +194,7 @@ export function createShare(h) {
         const s = h.state;
         if (kind === "m_") return (s.memories || []).some((x) => String(x.id) === key);
         if (kind === "x_") return (s.extras || []).some((x) => String(x.id) === key);
+        if (kind === "w_") return (s.wishes || []).some((x) => String(x.id) === key);
         if (kind === "p_") return key in pv;
         return false;
     }

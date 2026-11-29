@@ -644,6 +644,27 @@
         .mem-dayn { margin: 2px 0 10px; font-size: 0.85rem; color: var(--text-sub); }
         .mem-dayn b { color: var(--text); font-size: 1.15rem; }
         .mem-dayn .hit { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 999px; background: var(--accent-blue); color: #fff; font-size: 0.78rem; font-weight: 600; }
+        /* 写真をスワイプで見る */
+        .mem-thumbs img, .mem-photos img, .book-collage img { cursor: zoom-in; }
+        .viewer { position: fixed; inset: 0; z-index: 300; background: rgba(0, 0, 0, 0.95); }
+        .viewer-strip { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        .viewer-strip::-webkit-scrollbar { display: none; }
+        .viewer-strip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; scroll-snap-stop: always; }
+        .viewer-bar { position: absolute; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px; display: flex; justify-content: space-between; align-items: center; color: #fff; font-size: 0.9rem; pointer-events: none; }
+        .viewer-bar button { pointer-events: auto; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.18); color: #fff; font-size: 1.3rem; cursor: pointer; }
+        .viewer-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(env(safe-area-inset-bottom, 0px) + 18px); color: #fff; font-size: 0.85rem; text-align: center; background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); pointer-events: none; }
+        /* やりたいことリスト */
+        .wish-add { display: flex; gap: 8px; align-items: stretch; }
+        .wish-add .book-input { flex: 1; margin: 0; min-height: 0; }
+        .wish-add .book-pdf { width: auto; margin: 0; padding: 0 14px; white-space: nowrap; }
+        .wish { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px dashed rgba(0, 0, 0, 0.12); font-size: 0.92rem; }
+        .wish span { flex: 1; word-break: break-word; }
+        .wish small { display: block; font-size: 0.7rem; opacity: 0.6; margin-top: 2px; }
+        .wish-chk { flex: 0 0 26px; height: 26px; border-radius: 50%; border: 2px solid currentColor; background: transparent; color: inherit; opacity: 0.55; cursor: pointer; font-size: 0.85rem; padding: 0; }
+        .wish-chk.on { opacity: 1; background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
+        .wish.done span { opacity: 0.7; }
+        .wish .book-del { margin: 0; white-space: nowrap; }
+        .save-row .book-pdf { margin-top: 8px; }
         .mem-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 18px 14px; }
         .mem-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
         .mem-nav { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--card-border); background: transparent; color: var(--text-main); font-size: 1.2rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
@@ -859,9 +880,11 @@
                 <div class="mem-week"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
                 <div class="mem-grid" id="memGrid"></div>
                 <div class="mem-hint" id="memHint">日付をタップすると、写真とひとことを登録できます。</div>
+                <button type="button" class="mem-share" onclick="wishOpen()">📝 2人のやりたいこと<span id="wishN"></span></button>
                 <button type="button" class="mem-share" id="shareBtn" hidden onclick="shareOpen()">🔗 2人で共有<span id="shareState"></span></button>
                 <button type="button" class="mem-share" id="notifyPre" hidden onclick="notifyPreOpen()"></button>
                 <button type="button" class="mem-share" onclick="namesOpen()">✏️ 2人の名前を変える</button>
+                <button type="button" class="mem-share" onclick="saveOpen()">💾 写真をまとめて保存</button>
             </div>
         </div>
 
@@ -1898,6 +1921,185 @@
             extraClose();
             renderCal();
         };
+        // ---------- 写真をスワイプで見る ----------
+        function viewOpen(urls, i = 0, caps = []) {
+            const v = document.createElement('div');
+            v.className = 'viewer';
+            v.innerHTML = `<div class="viewer-strip">${urls.map((u) => `<img src="${u}" alt="">`).join('')}</div>
+                <div class="viewer-bar"><span class="viewer-n"></span><button type="button" aria-label="閉じる">×</button></div>
+                <div class="viewer-cap"></div>`;
+            document.body.appendChild(v);
+            const st = v.querySelector('.viewer-strip'), n = v.querySelector('.viewer-n'), cap = v.querySelector('.viewer-cap');
+            const at = () => Math.min(urls.length - 1, Math.max(0, Math.round(st.scrollLeft / (st.clientWidth || 1))));
+            const paint = () => { const k = at(); n.textContent = urls.length > 1 ? `${k + 1} / ${urls.length}` : ''; cap.textContent = caps[k] || ''; cap.hidden = !caps[k]; };
+            const key = (e) => {
+                if (e.key === 'Escape') close();
+                if (e.key === 'ArrowRight') st.scrollBy({ left: st.clientWidth, behavior: 'smooth' });
+                if (e.key === 'ArrowLeft') st.scrollBy({ left: -st.clientWidth, behavior: 'smooth' });
+            };
+            const close = () => { v.remove(); document.removeEventListener('keydown', key); };
+            st.addEventListener('scroll', paint, { passive: true });
+            v.querySelector('.viewer-bar button').onclick = close;
+            document.addEventListener('keydown', key);
+            requestAnimationFrame(() => { st.scrollLeft = i * st.clientWidth; paint(); });
+        }
+        document.addEventListener('click', (e) => {
+            const img = e.target && e.target.closest && e.target.closest('.mem-thumbs img, .mem-photos img, .book-collage img');
+            if (!img) return;
+            const imgs = [...img.parentElement.querySelectorAll('img')];
+            const item = img.closest('.mem-item'), first = item && item.querySelector('.mem-item-text') ? item.querySelector('.mem-item-text').firstChild : null;
+            const text = first && first.nodeType === 3 && first.textContent !== '（ひとことなし）' ? first.textContent : '';
+            viewOpen(imgs.map((x) => x.src), imgs.indexOf(img), imgs.map(() => text));
+        });
+
+        // ---------- 写真のまとめ保存 ----------
+        const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+        const crc32 = (u) => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+        async function makeZip(files) { // 圧縮なしの ZIP（写真はもともと圧縮済み）
+            const te = new TextEncoder(), parts = [], cen = [];
+            const d = new Date(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+            let off = 0, cenSize = 0;
+            for (const f of files) {
+                const data = new Uint8Array(await f.blob.arrayBuffer()), nm = te.encode(f.name), crc = crc32(data);
+                const h = new DataView(new ArrayBuffer(30));
+                h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, tm, true); h.setUint16(12, dt, true);
+                h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+                parts.push(h.buffer, nm, data);
+                const c = new DataView(new ArrayBuffer(46));
+                c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(12, tm, true); c.setUint16(14, dt, true);
+                c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+                cen.push(c.buffer, nm);
+                off += 30 + nm.length + data.length; cenSize += 46 + nm.length;
+            }
+            const e = new DataView(new ArrayBuffer(22));
+            e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cenSize, true); e.setUint32(16, off, true);
+            return new Blob([...parts, ...cen, e.buffer], { type: 'application/zip' });
+        }
+        const memSorted = () => memList().slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
+        async function allPhotos() {
+            const groups = [], byMonth = {}, cnt = {};
+            for (const x of memSorted()) {
+                for (const b of await memBlobs(x)) {
+                    cnt[x.date] = (cnt[x.date] || 0) + 1;
+                    (byMonth[x.date.slice(0, 7)] ||= []).push({ name: `${x.date}_${cnt[x.date]}.jpg`, blob: b });
+                }
+            }
+            for (const [ym, files] of Object.entries(byMonth).sort()) groups.push({ label: `${+ym.slice(0, 4)}年${+ym.slice(5)}月`, files });
+            const trip = [];
+            for (const k of (await photoKeys()).sort()) {
+                if (k.startsWith('m')) continue;
+                const b = await photoGet(k);
+                if (b) trip.push({ name: `旅の本_${k}.jpg`, blob: b });
+            }
+            if (trip.length) groups.push({ label: '旅の本', files: trip });
+            return groups;
+        }
+        function memText() {
+            const lines = ['ふたりの思い出', `（${dayKey(now())} に保存）`, ''];
+            for (const x of memSorted()) {
+                const mk = dayMarks(x.date), n = dayNum(x.date);
+                lines.push(`■ ${x.date}${n >= 1 ? `（${n}日目${mk.length ? '・' + mk.join('・') : ''}）` : ''}${memCount(x) ? `　写真${memCount(x)}枚` : ''}`);
+                if (x.memo) lines.push(x.memo);
+                lines.push('');
+            }
+            const ws = state.wishes || [];
+            if (ws.length) {
+                lines.push('', '■ 2人のやりたいこと');
+                for (const w of ws) lines.push(`${w.done ? '✓' : '・'} ${w.text}${w.done && w.doneDate ? `（${w.doneDate}）` : ''}`);
+            }
+            return lines.join('\r\n');
+        }
+        let saveSets = [];
+        window.saveOpen = async () => {
+            extraLayer().innerHTML = `<button class="book-close" onclick="extraClose()" aria-label="閉じる">×</button>
+                <div class="book-page" style="min-height:auto"><div class="book-no">SAVE // まとめて保存</div><div class="book-h">写真をまとめて保存</div><div class="book-q">写真を集めています…</div></div>`;
+            const groups = await allPhotos();
+            const total = groups.reduce((a, g) => a + g.files.length, 0);
+            saveSets = [];
+            for (const g of groups) for (let i = 0; i < g.files.length; i += 20) {
+                const part = g.files.length > 20 ? `（${i / 20 + 1}）` : '';
+                saveSets.push({ label: g.label + part, files: g.files.slice(i, i + 20) });
+            }
+            let canShare = false;
+            try { canShare = !!(total && navigator.canShare && navigator.canShare({ files: [new File([groups[0].files[0].blob], 'a.jpg', { type: 'image/jpeg' })] })); } catch (e) { canShare = false; }
+            extraLayer().innerHTML = `<button class="book-close" onclick="extraClose()" aria-label="閉じる">×</button>
+                <div class="book-page" style="min-height:auto">
+                <div class="book-no">SAVE // まとめて保存</div>
+                <div class="book-h">写真をまとめて保存</div>
+                <div class="book-q" style="font-size:0.8rem">思い出カレンダーと旅の本の写真は、このアプリの中（と暗号化した共有先）にしかありません。機種変更などに備えて、ときどき保存しておくと安心です。いま <b>${total}枚</b> あります。</div>
+                ${canShare && saveSets.length ? `<div class="book-no" style="margin-top:14px">写真アプリに保存</div>
+                    <div class="book-q" style="font-size:0.75rem">ボタンを押して出てくる画面で「画像を保存」を選ぶと、写真アプリに入ります（20枚ずつ）。</div>
+                    <div class="save-row">${saveSets.map((g, i) => `<button type="button" class="book-pdf" onclick="saveShare(${i})">📷 ${g.label}（${g.files.length}枚）</button>`).join('')}</div>` : ''}
+                <div class="book-no" style="margin-top:16px">ZIP ファイルで保存</div>
+                <div class="book-q" style="font-size:0.75rem">写真全部と、日付・ひとことの一覧（テキスト）を1つのファイルにまとめます。iPhone は「ファイル」アプリに、PC はダウンロードに入ります。</div>
+                <button type="button" class="book-pdf" id="saveZipBtn" onclick="saveZip()">🗜 全部を ZIP で保存（写真${total}枚＋ひとこと）</button>
+                </div>`;
+        };
+        window.saveShare = async (i) => {
+            const g = saveSets[i];
+            const files = g.files.map((f) => new File([f.blob], f.name, { type: f.blob.type || 'image/jpeg' }));
+            try { await navigator.share({ files }); }
+            catch (e) { if (e && e.name !== 'AbortError') alert('保存の画面を開けませんでした。ZIP での保存を試してください。'); }
+        };
+        window.saveZip = async () => {
+            const b = $('saveZipBtn');
+            b.disabled = true; b.textContent = 'まとめています…';
+            try {
+                const files = [{ name: 'ふたりの思い出.txt', blob: new Blob(['﻿' + memText()], { type: 'text/plain' }) }];
+                for (const g of await allPhotos()) for (const f of g.files) files.push({ name: g.label === '旅の本' ? `旅の本/${f.name}` : `${f.name.slice(0, 7)}/${f.name}`, blob: f.blob });
+                const zip = await makeZip(files);
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(zip);
+                a.download = `ふたりの思い出_${dayKey(now())}.zip`;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+                b.textContent = '✅ 保存しました';
+                window.__lastZip = zip;
+            } catch (e) { alert('ZIP を作れませんでした：' + (e.message || e)); b.disabled = false; b.textContent = '🗜 全部を ZIP で保存'; }
+        };
+
+        // ---------- 2人のやりたいことリスト ----------
+        const wishList = () => state.wishes || [];
+        function paintWishN() { const n = wishList().filter((w) => !w.done).length; $('wishN').textContent = n ? `（${n}）` : ''; }
+        window.wishOpen = () => {
+            const todo = wishList().filter((w) => !w.done), done = wishList().filter((w) => w.done).sort((a, b) => ((b.doneDate || '') > (a.doneDate || '') ? 1 : -1));
+            extraLayer().innerHTML = `<button class="book-close" onclick="wishClose()" aria-label="閉じる">×</button>
+                <div class="book-page wish-sheet" style="min-height:auto">
+                <div class="book-no">WISH // やりたいこと</div>
+                <div class="book-h">2人のやりたいこと</div>
+                <div class="book-q" style="font-size:0.8rem">行きたい場所、食べたいもの、してみたいこと。どちらが書いても2人のリストになります。やったら ○ を押してね。</div>
+                <div class="wish-add"><input id="wishIn" class="book-input" maxlength="60" placeholder="例：海の見えるカフェに行く" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing)wishAdd()"><button type="button" class="book-pdf" onclick="wishAdd()">＋ 追加</button></div>
+                <div style="margin-top:8px">${todo.map((w) => `<div class="wish"><button type="button" class="wish-chk" onclick="wishDone(${w.id})" aria-label="やった"></button><span>${escH(w.text)}</span><button type="button" class="book-del" onclick="wishDel(${w.id})">消す</button></div>`).join('') || '<div class="book-q" style="font-size:0.8rem">まだありません。最初の1つを書いてみよう。</div>'}</div>
+                ${done.length ? `<div class="book-no" style="margin-top:18px">DONE // やったこと（${done.length}）</div>
+                    ${done.map((w) => `<div class="wish done"><button type="button" class="wish-chk on" onclick="wishUndo(${w.id})" aria-label="やっていないに戻す">✓</button><span>${escH(w.text)}<small>${w.doneDate ? `${+w.doneDate.slice(5, 7)}/${+w.doneDate.slice(8)} にやった` : ''}</small></span><button type="button" class="book-del" onclick="wishMem(${w.id})">📷 思い出に</button></div>`).join('')}` : ''}
+                </div>`;
+        };
+        window.wishClose = () => { extraClose(); paintWishN(); };
+        window.wishAdd = () => {
+            const t = $('wishIn').value.trim().slice(0, 60);
+            if (!t) { $('wishIn').focus(); return; }
+            let id = Date.now();
+            while (wishList().some((w) => w.id === id)) id++;
+            state.wishes = [...wishList(), { id, text: t, done: false, at: new Date().toISOString() }];
+            shareNote('やりたいことを追加しました');
+            save(); paintWishN(); wishOpen();
+            setTimeout(() => $('wishIn') && $('wishIn').focus(), 50);
+        };
+        const wishSet = (id, f) => { state.wishes = wishList().map((w) => (w.id === id ? f({ ...w }) : w)); save(); paintWishN(); };
+        window.wishDone = (id) => {
+            wishSet(id, (w) => ({ ...w, done: true, doneDate: dayKey(now()) }));
+            if (confirm('やったね！🎉\nこの日の思い出に、写真やひとことを残しますか？')) wishMem(id); else wishOpen();
+        };
+        window.wishUndo = (id) => { wishSet(id, (w) => { delete w.doneDate; return { ...w, done: false }; }); wishOpen(); };
+        window.wishDel = (id) => { if (!confirm('このやりたいことを消しますか？')) return; state.wishes = wishList().filter((w) => w.id !== id); save(); paintWishN(); wishOpen(); };
+        window.wishMem = async (id) => {
+            const w = wishList().find((v) => v.id === id);
+            if (!w) return;
+            await memDay(w.doneDate || dayKey(now()));
+            if ($('extraMemo')) $('extraMemo').value = `✅ ${w.text}`;
+        };
+        paintWishN();
+
         const markIcon = (t) => (t.includes('誕生日') ? '🎂' : '🎉');
         function nextMark(key) {
             const [y, m, d] = key.split('-').map(Number);
@@ -2140,12 +2342,14 @@
                     const bookOpen = $('book') && !$('book').hidden, layerOpen = $('extraLayer') && !$('extraLayer').hidden;
                     if (kinds.has('answers') && !bookOpen && !layerOpen) { location.reload(); return; }
                     renderCal();
+                    paintWishN();
+                    if (layerOpen && $('extraLayer').querySelector('.wish-sheet') && !(document.activeElement && document.activeElement.tagName === 'INPUT')) wishOpen();
                     for (let n = 1; n <= TOTAL_STEPS; n++) showPhoto(n);
                     if (bookOpen) openBook(bookAt, true);
                 },
                 onStatus: (st) => {
                     $('shareState').textContent = shareLabel(st);
-                    if (shareSheet && $('extraLayer') && !$('extraLayer').hidden && !(document.activeElement && document.activeElement.tagName === 'INPUT')) shareOpen();
+                    if (shareSheet && $('extraLayer') && !$('extraLayer').hidden && $('extraLayer').querySelector('.share-code, #shareGo') &&!(document.activeElement && document.activeElement.tagName === 'INPUT')) shareOpen();
                 },
             });
             $('shareBtn').hidden = false;
