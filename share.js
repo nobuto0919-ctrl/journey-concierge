@@ -85,6 +85,7 @@ export function createShare(h) {
         (s.extras || []).forEach((x) => { out[`x_${x.id}`] = JSON.stringify(x); });
         Object.entries(s.done || {}).forEach(([n, d]) => { out[`d_${n}`] = JSON.stringify(d); });
         Object.entries(pv).forEach(([k, v]) => { out[`p_${k}`] = JSON.stringify({ v }); });
+        if (s.names) out.s_names = JSON.stringify(s.names);
         return out;
     }
 
@@ -170,6 +171,7 @@ export function createShare(h) {
             if (kind === "m_") { s.memories = [...(s.memories || []).filter((x) => String(x.id) !== key), obj]; kinds.add("mem"); }
             if (kind === "x_") { s.extras = [...(s.extras || []).filter((x) => String(x.id) !== key), obj].sort((a, b) => a.id - b.id); kinds.add("trip"); }
             if (kind === "d_") { s.done = { ...(s.done || {}), [key]: obj }; kinds.add("answers"); }
+            if (id === "s_names") { s.names = obj; kinds.add("mem"); }
             if (kind === "p_") {
                 if (pv[key] !== obj.v) {
                     const snap = await fb.F.getDoc(photoDoc(key));

@@ -861,6 +861,7 @@
                 <div class="mem-hint" id="memHint">日付をタップすると、写真とひとことを登録できます。</div>
                 <button type="button" class="mem-share" id="shareBtn" hidden onclick="shareOpen()">🔗 2人で共有<span id="shareState"></span></button>
                 <button type="button" class="mem-share" id="notifyPre" hidden onclick="notifyPreOpen()"></button>
+                <button type="button" class="mem-share" onclick="namesOpen()">✏️ 2人の名前を変える</button>
             </div>
         </div>
 
@@ -1870,10 +1871,33 @@
                 out.push(mo % 12 === 0 ? `${mo / 12}年記念日` : mo === 6 ? '半年記念日' : mo % 12 === 6 ? `${Math.floor(mo / 12)}年半記念日` : `${mo}ヶ月記念日`);
             }
             if (n % 100 === 0) out.push(`${n}日記念日`);
-            if (m === 9 && d === 19) out.push('のぶとの誕生日');
-            if (m === 11 && d === 24) out.push('りおの誕生日');
+            if (m === 9 && d === 19) out.push(`${who('a')}の誕生日`);
+            if (m === 11 && d === 24) out.push(`${who('b')}の誕生日`);
             return out;
         }
+        // 2人の表示名（あとから変えられる・2台で共有）。a = 9/19、b = 11/24
+        const NAME_DEF = { a: 'のぶと', b: 'りお' };
+        const who = (k) => ((state.names && state.names[k]) || NAME_DEF[k]);
+        window.namesOpen = () => {
+            extraLayer().innerHTML = `<button class="book-close" onclick="extraClose()" aria-label="閉じる">×</button>
+                <div class="book-page" style="min-height:auto">
+                <div class="book-no">NAME // 表示名</div>
+                <div class="book-h">2人の名前</div>
+                <div class="book-q" style="font-size:0.8rem">カレンダーの誕生日に出る名前です。共有していれば、もう1台にも反映されます。</div>
+                <div class="book-no" style="margin-top:14px">9/19 が誕生日の人</div>
+                <input id="nameA" class="book-input share-input" style="text-transform:none" maxlength="12" value="${escH(who('a'))}">
+                <div class="book-no" style="margin-top:14px">11/24 が誕生日の人</div>
+                <input id="nameB" class="book-input share-input" style="text-transform:none" maxlength="12" value="${escH(who('b'))}">
+                <button type="button" class="book-pdf" onclick="namesSave()">保存する</button>
+                </div>`;
+        };
+        window.namesSave = () => {
+            const a = $('nameA').value.trim().slice(0, 12) || NAME_DEF.a, b = $('nameB').value.trim().slice(0, 12) || NAME_DEF.b;
+            state.names = { a, b };
+            save();
+            extraClose();
+            renderCal();
+        };
         const markIcon = (t) => (t.includes('誕生日') ? '🎂' : '🎉');
         function nextMark(key) {
             const [y, m, d] = key.split('-').map(Number);
