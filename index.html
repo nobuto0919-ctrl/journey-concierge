@@ -1870,8 +1870,11 @@
                 out.push(mo % 12 === 0 ? `${mo / 12}年記念日` : mo === 6 ? '半年記念日' : mo % 12 === 6 ? `${Math.floor(mo / 12)}年半記念日` : `${mo}ヶ月記念日`);
             }
             if (n % 100 === 0) out.push(`${n}日記念日`);
+            if (m === 9 && d === 19) out.push('のぶとの誕生日');
+            if (m === 11 && d === 24) out.push('りおの誕生日');
             return out;
         }
+        const markIcon = (t) => (t.includes('誕生日') ? '🎂' : '🎉');
         function nextMark(key) {
             const [y, m, d] = key.split('-').map(Number);
             for (let i = 1; i <= 400; i++) {
@@ -1885,7 +1888,7 @@
             if (n < 1) { $('memDays').innerHTML = ''; return; }
             const mk = dayMarks(key), nx = nextMark(key);
             $('memDays').innerHTML = `2026.5.10 から<b>${n}<small>日目</small></b>`
-                + (mk.length ? `<span class="hit">🎉 今日は${mk.join('・')}！</span>` : '')
+                + (mk.length ? `<span class="hit">${markIcon(mk[mk.length - 1])} 今日は${mk.join('・')}！</span>` : '')
                 + (nx ? `<span class="next">次は ${+nx.k.slice(5, 7)}/${+nx.k.slice(8)} の${nx.mk[0]}（あと${nx.i}日）</span>` : '');
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) paintDays(); });
@@ -1900,7 +1903,7 @@
             for (let i = 0; i < first; i++) h += '<div class="mem-cell empty"></div>';
             for (let d = 1; d <= days; d++) {
                 const key = `${y}-${pad2(m + 1)}-${pad2(d)}`, n = list.filter((x) => x.date === key).reduce((a, x) => a + memCount(x), 0);
-                h += `<button type="button" class="mem-cell${key === today ? ' today' : ''}${n ? ' has' : ''}" data-key="${key}" onclick="memDay('${key}')"><span>${d}</span>${dayMarks(key).length ? '<em>🎉</em>' : ''}${n > 1 ? `<i>${n}</i>` : ''}</button>`;
+                h += `<button type="button" class="mem-cell${key === today ? ' today' : ''}${n ? ' has' : ''}" data-key="${key}" onclick="memDay('${key}')"><span>${d}</span>${dayMarks(key).length ? `<em>${dayMarks(key).map(markIcon).filter((v, i, a) => a.indexOf(v) === i).join('')}</em>` : ''}${n > 1 ? `<i>${n}</i>` : ''}</button>`;
             }
             $('memGrid').innerHTML = h;
             const items = monthItems();
@@ -1927,7 +1930,7 @@
             extraLayer().innerHTML = `<button class="book-close" onclick="memClose()" aria-label="閉じる">×</button>
                 <div class="book-page" style="min-height:auto">
                 <div class="book-no">${dayLabel(key)}</div>
-                ${dayNum(key) >= 1 ? `<div class="mem-dayn"><b>${dayNum(key)}</b> 日目${dayMarks(key).map((t) => `<span class="hit">🎉 ${t}</span>`).join('')}</div>` : ''}
+                ${dayNum(key) >= 1 ? `<div class="mem-dayn"><b>${dayNum(key)}</b> 日目${dayMarks(key).map((t) => `<span class="hit">${markIcon(t)} ${t}</span>`).join('')}</div>` : ''}
                 <div class="book-h">この日の思い出</div>
                 ${rows.join('') || '<div class="book-q">まだ登録はありません。</div>'}
                 <div class="book-no" style="margin-top:16px">ADD // 写真とひとことを登録</div>
