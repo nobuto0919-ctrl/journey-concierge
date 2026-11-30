@@ -712,7 +712,7 @@
         .mem-pick { position: relative; }
         .mem-pick img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; }
         .mem-pick button { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: none; background: rgba(0,0,0,0.65); color: #fff; font-size: 0.9rem; line-height: 1; cursor: pointer; }
-        #memPick.small { aspect-ratio: auto; padding: 14px 8px; font-size: 1.4rem; }
+        #memPick.small, #extraPick.small { aspect-ratio: auto; padding: 14px 8px; font-size: 1.4rem; }
         .mem-photos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 4px 0 16px; }
         .mem-photos.c3 { grid-template-columns: repeat(3, 1fr); }
         .mem-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 4px solid #fff; box-shadow: 0 3px 8px rgba(60,40,10,0.25); }
@@ -1578,7 +1578,7 @@
                         <div class="book-time">${timeLabel(d, s)}</div></div></div>
                     ${photos[s] ? `<div class="polaroid"><img src="${photos[s]}" alt=""></div>
                         <label class="book-photo-change">📷 写真を変える<input type="file" accept="image/*" onchange="bookPhoto(${s}, this)"></label>`
-                    : `<label class="polaroid none add">${STAMPS[s][0]}<span>📷 タップして写真を入れる</span><input type="file" accept="image/*" onchange="bookPhoto(${s}, this)"></label>`}
+                    : `<label class="polaroid none add">${STAMPS[s][0]}<span>📷 タップして写真を入れる（何枚でもOK。2枚目からは新しいページに）</span><input type="file" accept="image/*" multiple onchange="bookPhoto(${s}, this)"></label>`}
                     ${d.memo ? `<div class="book-word">「${esc(d.memo)}」</div>` : '<div class="book-word none">（ひとことなし）</div>'}
                     <div class="book-meta">${esc(choiceText(s, v))}${place ? `<br>${esc(place)}` : ''}</div>
                 </div>`);
@@ -1592,7 +1592,7 @@
                         <div class="book-time">${timeLabel(x, 0)}</div></div></div>
                     ${u ? `<div class="polaroid"><img src="${u}" alt=""></div>
                         <label class="book-photo-change">📷 写真を変える<input type="file" accept="image/*" onchange="bookPhoto('x${x.id}', this)"></label>`
-                    : `<label class="polaroid none add">📷<span>📷 タップして写真を入れる</span><input type="file" accept="image/*" onchange="bookPhoto('x${x.id}', this)"></label>`}
+                    : `<label class="polaroid none add">📷<span>📷 タップして写真を入れる（何枚でもOK。2枚目からは新しいページに）</span><input type="file" accept="image/*" multiple onchange="bookPhoto('x${x.id}', this)"></label>`}
                     ${x.memo ? `<div class="book-word">「${esc(x.memo)}」</div>` : '<div class="book-word none">（ひとことなし）</div>'}
                     <div class="book-meta"><button type="button" class="book-del" onclick="extraDel(${x.id})">このページを消す</button></div>
                 </div>`);
@@ -1812,17 +1812,30 @@
             document.body.appendChild(a); a.click(); a.remove();
         };
         // あとから足すページ（写真とひとこと）：state.extras = [{ id, memo, at }]、写真は x{id} で保存
-        let extraBlob = null;
+        let extraBlobs = [];
+        function extraPicksPaint() {
+            $('extraPicks').innerHTML = extraBlobs.map((b, i) => `<div class="mem-pick"><img src="${URL.createObjectURL(b)}" alt=""><button type="button" onclick="extraUnpick(${i})" aria-label="外す">×</button></div>`).join('');
+            $('extraPickText').textContent = extraBlobs.length ? `＋ 写真をさらに追加（いま${extraBlobs.length}枚）` : '📷 タップして写真を選ぶ（何枚でもOK）';
+            $('extraPick').classList.toggle('small', extraBlobs.length > 0);
+            $('extraNote').hidden = extraBlobs.length < 2;
+            if (extraBlobs.length > 1) $('extraNote').textContent = `写真1枚ごとに1ページ、${extraBlobs.length}ページ増えます。ひとことは最初のページに入ります。`;
+            $('extraSave').textContent = extraBlobs.length > 1 ? `＋ ${extraBlobs.length}ページを本に加える` : '＋ このページを本に加える';
+        }
         window.extraPhoto = async (input) => {
-            const f = input.files && input.files[0];
-            if (!f) return;
-            try {
-                extraBlob = await shrinkPhoto(f);
-                const box = $('extraPick');
-                box.classList.remove('none', 'add');
-                box.innerHTML = `<img src="${URL.createObjectURL(extraBlob)}" alt=""><input type="file" accept="image/*" onchange="extraPhoto(this)">`;
-            } catch (e) { alert('写真を読み込めませんでした。'); }
+            const fs = [...(input.files || [])];
+            input.value = '';
+            if (!fs.length) return;
+            $('extraPickText').textContent = '読み込み中…';
+            $('extraSave').disabled = true;
+            let bad = 0;
+            for (const f of fs) {
+                try { extraBlobs.push(await shrinkPhoto(f)); } catch (e) { bad++; }
+            }
+            $('extraSave').disabled = false;
+            extraPicksPaint();
+            if (bad) alert(`${bad}枚の写真を読み込めませんでした。`);
         };
+        window.extraUnpick = (i) => { extraBlobs.splice(i, 1); extraPicksPaint(); };
         function extraLayer() {
             let el = $('extraLayer');
             if (!el) {
@@ -1835,39 +1848,58 @@
             return el;
         }
         window.extraOpen = () => {
-            extraBlob = null;
+            extraBlobs = [];
             extraLayer().innerHTML = `<button class="book-close" onclick="extraClose()" aria-label="閉じる">×</button>
                 <div class="book-page" style="min-height:auto">
                 <div class="book-no">ADD A PAGE // ${(state.extras || []).length + 1}</div>
                 <div class="book-h">思い出を追加する</div>
                 <div class="book-q">写真とひとことが、ふたりの1冊の新しいページになります。</div>
-                <label class="polaroid none add" id="extraPick">📷<span>📷 タップして写真を選ぶ</span><input type="file" accept="image/*" onchange="extraPhoto(this)"></label>
+                <div class="mem-picks" id="extraPicks"></div>
+                <label class="polaroid none add" id="extraPick" style="margin-top:10px">📷<span id="extraPickText">📷 タップして写真を選ぶ（何枚でもOK）</span><input type="file" accept="image/*" multiple onchange="extraPhoto(this)"></label>
+                <div class="book-q" id="extraNote" hidden style="font-size:0.8rem;margin:8px 0 0"></div>
                 <textarea id="extraMemo" class="book-input" placeholder="ひとこと（写真だけでもOK）"></textarea>
                 <button type="button" class="book-pdf" id="extraSave" onclick="extraAdd()">＋ このページを本に加える</button></div>`;
         };
         window.extraClose = () => { const el = $('extraLayer'); if (el) el.hidden = true; };
         window.extraAdd = async () => {
             const memo = $('extraMemo').value.trim().slice(0, 400);
-            if (!memo && !extraBlob) { alert('写真かひとことを入れてください。'); return; }
+            if (!memo && !extraBlobs.length) { alert('写真かひとことを入れてください。'); return; }
             $('extraSave').disabled = true;
-            const id = Date.now();
-            try { if (extraBlob) await photoPut(`x${id}`, extraBlob); } catch (e) { alert('写真を保存できませんでした。'); $('extraSave').disabled = false; return; }
-            state.extras = [...(state.extras || []), { id, memo, at: new Date().toISOString() }];
-            shareNote('旅の本にページを追加しました');
+            const n0 = await extraPages(extraBlobs, memo);
+            if (n0 === null) { $('extraSave').disabled = false; return; }
+            const k = Math.max(extraBlobs.length, 1);
+            shareNote(k > 1 ? `旅の本に${k}ページ追加しました` : '旅の本にページを追加しました');
             save();
-            const u = extraBlob && URL.createObjectURL(extraBlob);
-            extraBlob = null;
+            const shown = extraBlobs.slice(0, 6).map((b) => `<img src="${URL.createObjectURL(b)}" alt="">`).join('');
+            extraBlobs = [];
             bookCache = null;
             const n = state.extras.length;
             extraLayer().innerHTML = `<div class="book-page book-cover" style="min-height:auto">
-                <div class="book-no">PAGE ADDED // Memories ${n}</div>
-                ${u ? `<div class="polaroid"><img src="${u}" alt=""></div>` : ''}
+                <div class="book-no">PAGE ADDED // Memories ${k > 1 ? `${n0 + 1}〜${n}` : n}</div>
+                ${k === 1 && shown ? `<div class="polaroid">${shown}</div>` : shown ? `<div class="book-collage">${shown}</div>` : ''}
                 <div class="book-h">本に追加しました！</div>
                 <div class="book-q">続けて追加しますか？</div>
                 <button type="button" class="book-pdf" onclick="extraOpen()">＋ もう1ページ追加する</button>
                 <button type="button" class="book-pdf" onclick="extraClose(); extraShow()">📖 本で見る</button>
                 <button type="button" class="book-pdf" onclick="extraClose()">おわる</button></div>`;
         };
+        async function extraPages(blobs, memo) {
+            const n0 = (state.extras || []).length, base = Date.now(), at = new Date().toISOString(), add = [];
+            const list = blobs.length ? blobs : [null];
+            try {
+                for (let i = 0; i < list.length; i++) {
+                    const id = base + i;
+                    if (list[i]) await photoPut(`x${id}`, list[i]);
+                    add.push({ id, memo: i === 0 ? memo : '', at });
+                }
+            } catch (e) {
+                alert('写真を保存できませんでした。');
+                for (const x of add) photoDel(`x${x.id}`);
+                return null;
+            }
+            state.extras = [...(state.extras || []), ...add];
+            return n0;
+        }
         window.extraShow = async () => { useTripBook(); await openBook(0, true); openBook(bookCache.length - 2); };
         window.extraDel = async (id) => {
             if (!confirm('このページを本から消しますか？')) return;
@@ -2382,9 +2414,11 @@
             input.value = '';
             if (!fs.length) return;
             $('memPickText').textContent = '読み込み中…';
+            $('extraSave').disabled = true;
             for (const f of fs) {
                 try { memNew.push(await shrinkPhoto(f)); } catch (e) { /* 読めない写真は飛ばす */ }
             }
+            $('extraSave').disabled = false;
             memPicksPaint();
         };
         window.memUnpick = (i) => { memNew.splice(i, 1); memPicksPaint(); };
@@ -2695,8 +2729,19 @@
         setTab('mem');
         // 本の中から、写真のないページに写真を入れる（カードの写真と同じ場所に保存）
         window.bookPhoto = async (n, input) => {
-            await addPhoto(n, input);
-            if (input.files && input.files[0]) shareNote('旅の本に写真を入れました');
+            const fs = [...(input.files || [])];
+            input.value = '';
+            if (!fs.length) return;
+            const blobs = [];
+            for (const f of fs) { try { blobs.push(await shrinkPhoto(f)); } catch (e) { /* 読めない写真は飛ばす */ } }
+            if (!blobs.length) { alert('写真を読み込めませんでした。'); return; }
+            try { await photoPut(n, blobs[0]); showPhoto(n); } catch (e) { alert('写真を保存できませんでした。'); return; }
+            const rest = blobs.slice(1);
+            if (rest.length && (await extraPages(rest, '')) !== null) {
+                save();
+                shareNote(`旅の本に写真を入れました（${rest.length}ページ追加）`);
+                alert(`1枚目をこのページに入れて、残りの${rest.length}枚は本の最後に新しいページとして加えました。`);
+            } else shareNote('旅の本に写真を入れました');
             openBook(bookAt, true);
         };
 
